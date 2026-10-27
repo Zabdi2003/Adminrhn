@@ -37,6 +37,8 @@ export default function EmpleadoNuevo() {
   const [tocado, setTocado] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [errorServidor, setErrorServidor] = useState(null);
+  const [lectura, setLectura] = useState(null); // resultado de la IA
+  const [leyendo, setLeyendo] = useState(false);
 
   useEffect(() => { api.empresas().then(setEmpresas); }, []);
 
@@ -91,6 +93,27 @@ export default function EmpleadoNuevo() {
   const err = (campo) => (tocado[campo] || tocado.__submit) && errores[campo];
   const blur = (e) => setTocado((t) => ({ ...t, [e.target.name]: true }));
 
+  // Sube un documento (CURP, constancia fiscal, NSS…) y prellena el formulario
+  async function leerDocumento(e) {
+    const archivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!archivo) return;
+    setLeyendo(true);
+    setLectura(null);
+    try {
+      const r = await api.extraerDocumento(archivo);
+      const encontrados = Object.entries(r.datos).filter(([k, v]) => v && k in INICIAL);
+      setF((prev) => ({ ...prev, ...Object.fromEntries(encontrados) }));
+      setLectura({ ...r, archivo: archivo.name, campos: encontrados.map(([k]) => k) });
+    } catch (err) {
+      setLectura({ error: err.message, archivo: archivo.name });
+    } finally {
+      setLeyendo(false);
+    }
+  }
+
+  const prellenado = (campo) => lectura?.campos?.includes(campo);
+
   async function guardar(e) {
     e.preventDefault();
     setTocado((t) => ({ ...t, __submit: true }));
@@ -123,7 +146,8 @@ export default function EmpleadoNuevo() {
   }
 
   const input = (name, props = {}) => (
-    <input name={name} value={f[name]} onChange={cambiar} onBlur={blur} {...props} />
+    <input name={name} value={f[name]} onChange={cambiar} onBlur={blur} {...props}
+           className={[props.className, prellenado(name) ? 'prefilled' : ''].filter(Boolean).join(' ')} />
   );
 
   return (
@@ -137,6 +161,27 @@ export default function EmpleadoNuevo() {
       </header>
 
       {errorServidor && <div className="alert-box">{errorServidor}</div>}
+
+      <section className="card doc-upload">
+        <div>
+          <h2>✦ Llenar desde un documento</h2>
+          <p className="sub">Sube la CURP, la Constancia de Situación Fiscal, la constancia de NSS o un formato de alta (PDF o imagen).
+            Los datos se prellenan y tú los revisas antes de guardar. El archivo no se guarda en el servidor.</p>
+        </div>
+        <label className={`btn ${leyendo ? '' : 'primary'} upload`}>
+          {leyendo ? 'Leyendo documento…' : 'Subir documento'}
+          <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={leerDocumento} disabled={leyendo} hidden />
+        </label>
+        {lectura?.error && <div className="alert-box wide">{lectura.archivo}: {lectura.error}</div>}
+        {lectura && !lectura.error && (
+          <div className="ok-box wide">
+            <strong>{lectura.campos.length} campo(s) prellenado(s)</strong> desde {lectura.archivo}
+            {' '}({lectura.metodo === 'ia' ? 'leído con IA' : 'leído por reglas, sin IA'}).
+            {lectura.datos.fecha_nacimiento && <> Según la CURP: {lectura.datos.sexo}, nacido(a) el {lectura.datos.fecha_nacimiento}.</>}
+            {lectura.advertencias.length > 0 && <ul>{lectura.advertencias.map((a) => <li key={a}>{a}</li>)}</ul>}
+          </div>
+        )}
+      </section>
 
       <form onSubmit={guardar} noValidate>
         <section className="card">

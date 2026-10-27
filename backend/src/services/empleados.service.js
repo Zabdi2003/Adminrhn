@@ -1,6 +1,6 @@
 import { pool } from '../config/db.js';
 
-export async function listar({ q, id_empresa, estatus }) {
+export async function listar({ q, id_empresa, estatus }, alcance) {
   const { rows } = await pool.query(`
     SELECT e.id_empleado, e.numero_empleado, e.nombres, e.primer_apellido, e.segundo_apellido,
            e.curp, e.rfc, e.estatus, e.fecha_ingreso,
@@ -20,8 +20,9 @@ export async function listar({ q, id_empresa, estatus }) {
            OR e.rfc  ILIKE '%' || $1 || '%')
       AND ($2::int  IS NULL OR e.id_empresa = $2)
       AND ($3::text IS NULL OR e.estatus = $3)
+      AND ($4::int[] IS NULL OR e.id_empresa = ANY($4))
     ORDER BY em.nombre_comercial, e.numero_empleado`,
-    [q || null, id_empresa || null, estatus || null]);
+    [q || null, id_empresa || null, estatus || null, alcance]);
   return rows;
 }
 

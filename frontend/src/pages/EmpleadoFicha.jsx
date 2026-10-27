@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
 import { nombreCompleto, fecha, dinero, iniciales } from '../utils.js';
 
@@ -14,6 +15,8 @@ const Dato = ({ label, children, mono }) => (
 export default function EmpleadoFicha() {
   const { id } = useParams();
   const { state } = useLocation();
+  const { usuario } = useAuth();
+  const esEmpleado = usuario.rol === 'EMPLEADO';
   const [e, setE] = useState(null);
   const [error, setError] = useState('');
 
@@ -28,7 +31,7 @@ export default function EmpleadoFicha() {
 
   return (
     <>
-      <Link to="/empleados" className="back">← Empleados</Link>
+      {!esEmpleado && <Link to="/empleados" className="back">← Empleados</Link>}
       {state?.creado && <div className="ok-box">Empleado registrado correctamente.</div>}
 
       <header className="page-head">
@@ -39,7 +42,10 @@ export default function EmpleadoFicha() {
             <p className="sub">{e.puesto} · {e.departamento} · {e.empresa}</p>
           </div>
         </div>
-        <Badge>{e.estatus}</Badge>
+        <div className="head-actions">
+          <Badge>{e.estatus}</Badge>
+          {esEmpleado && <Link to="/permisos" className="btn primary">Solicitar permiso</Link>}
+        </div>
       </header>
 
       {c?.vencido && (
