@@ -27,10 +27,12 @@ const allowedOrigins = [
 
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+    // En desarrollo se acepta cualquier puerto de localhost (Vite cambia de puerto si el 5173 está ocupado)
+    const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin ?? '');
+    if (!origin || local || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
       return callback(null, true);
     }
-    return callback(new Error('Origen no permitido por CORS'));
+    return callback(Object.assign(new Error(`Origen no permitido: ${origin}`), { status: 403 }));
   },
   credentials: true,
 }));
