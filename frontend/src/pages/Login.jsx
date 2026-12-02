@@ -1,12 +1,28 @@
 import { useState } from 'react';
+import { LogIn, Sparkles, Info } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { CampoPassword } from '../components/CampoPassword.jsx';
+import { Girando } from '../components/UI.jsx';
 
-const DEMO = [
-  { correo: 'despacho@nominadespacho.mx', rol: 'Dueño del despacho', nota: 'Ve todas las empresas' },
-  { correo: 'sofia.ramirez@tecnomorelia.com', rol: 'Contadora', nota: 'Nómina de 2 empresas' },
-  { correo: 'admin.rh@nexosagro.com', rol: 'Admin. de empresa', nota: 'Solo Nexos Agro' },
-  { correo: 'mariana.lopez@nexosagro.com', rol: 'Empleada', nota: 'Su ficha y permisos' },
-];
+function ReciboAuditado() {
+  return (
+    <div className="recibo" aria-hidden="true">
+      <div className="recibo-cab">
+        <strong>Recibo de nómina</strong>
+        <span>1a quincena · octubre</span>
+      </div>
+      <div className="recibo-linea"><span>Sueldo base</span><span className="monto">$9,000.00</span></div>
+      <div className="recibo-linea marcada">
+        <span>Bono de puntualidad</span><span className="monto">$600.00</span>
+        <span className="recibo-nota"><Sparkles />5 retardos en el periodo</span>
+      </div>
+      <div className="recibo-linea"><span>Retención ISR</span><span className="monto">−$1,150.00</span></div>
+      <div className="recibo-linea"><span>Cuota IMSS</span><span className="monto">−$270.00</span></div>
+      <div className="recibo-total"><span>Neto a pagar</span><span className="monto">$8,180.00</span></div>
+      <span className="sello-revision">REVISAR</span>
+    </div>
+  );
+}
 
 export default function Login() {
   const { entrar, aviso } = useAuth();
@@ -20,9 +36,10 @@ export default function Login() {
     setEnviando(true);
     setError('');
     try {
-      await entrar(correo, password);
+      await entrar(correo.trim(), password);
     } catch (err) {
       setError(err.message);
+      setPassword('');
     } finally {
       setEnviando(false);
     }
@@ -30,38 +47,37 @@ export default function Login() {
 
   return (
     <div className="login">
-      <section className="login-hero">
-        <span className="brand-mark big">N</span>
-        <h1>Nómina Despacho</h1>
-        <p>Asistencias, permisos y nómina de todas tus empresas cliente en un solo lugar, con auditoría de IA antes de pagar.</p>
-      </section>
+      <section className="login-form">
+        <div className="brand">
+          <span className="brand-mark">RH</span>
+          <div>
+            <strong>AdminRHN</strong>
+            <small>Nómina y RRHH multiempresa</small>
+          </div>
+        </div>
+        <h1>Inicia sesión</h1>
+        <p>Usa el correo y la contraseña que te dio el administrador del despacho.</p>
 
-      <section className="login-card">
-        <h2>Iniciar sesión</h2>
-        {aviso && <div className="info-box">{aviso.texto}</div>}
+        {aviso && <div className="info-box"><Info /><span>{aviso.texto}</span></div>}
+
         <form onSubmit={enviar}>
           <label className="field">
             <span>Correo</span>
-            <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoFocus required />
+            <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="username" autoFocus required />
           </label>
-          <label className="field">
-            <span>Contraseña</span>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
-          {error && <div className="alert-box">{error}</div>}
-          <button className="btn primary full" disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
+          <CampoPassword label="Contraseña" value={password} onChange={setPassword} />
+          {error && <div className="alert-box" role="alert">{error}</div>}
+          <button className="btn primary big full" disabled={enviando}>
+            {enviando ? <><Girando /> Entrando…</> : <><LogIn /> Entrar</>}
+          </button>
         </form>
+        <p className="login-pie">¿Olvidaste tu contraseña? Pide al administrador del despacho que la restablezca desde Usuarios y sesiones.</p>
+      </section>
 
-        <div className="demo">
-          <p>Cuentas de prueba · contraseña <code>Demo2026!</code></p>
-          {DEMO.map((d) => (
-            <button key={d.correo} type="button" className="demo-user"
-                    onClick={() => { setCorreo(d.correo); setPassword('Demo2026!'); }}>
-              <strong>{d.rol}</strong>
-              <small>{d.correo} · {d.nota}</small>
-            </button>
-          ))}
-        </div>
+      <section className="login-arte">
+        <h2>Cada nómina se revisa antes de pagarse.</h2>
+        <p>Asistencias, permisos y recibos de todas tus empresas cliente en un solo lugar. Las reglas revisan cada recibo y la IA explica lo que no cuadra.</p>
+        <ReciboAuditado />
       </section>
     </div>
   );

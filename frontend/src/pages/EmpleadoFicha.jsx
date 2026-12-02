@@ -1,8 +1,11 @@
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
+import { Cargando, ErrorCarga } from '../components/UI.jsx';
+import { FileText, Star } from 'lucide-react';
 import { nombreCompleto, fecha, dinero, iniciales } from '../utils.js';
 
 const Dato = ({ label, children, mono }) => (
@@ -24,15 +27,15 @@ export default function EmpleadoFicha() {
     api.empleado(id).then(setE).catch((err) => setError(err.message));
   }, [id]);
 
-  if (error) return <div className="alert-box">{error}</div>;
-  if (!e) return <p className="sub">Cargando…</p>;
+  if (error) return <ErrorCarga error={error} />;
+  if (!e) return <section className="card"><Cargando filas={6} /></section>;
 
   const c = e.contrato;
 
   return (
     <>
-      {!esEmpleado && <Link to="/empleados" className="back">← Empleados</Link>}
-      {state?.creado && <div className="ok-box">Empleado registrado correctamente.</div>}
+      {!esEmpleado && <Link to="/empleados" className="back"><ArrowLeft aria-hidden="true" /> Empleados</Link>}
+      {state?.creado && <div className="ok-box">Empleado y contrato registrados.</div>}
 
       <header className="page-head">
         <div className="person big">
@@ -73,7 +76,7 @@ export default function EmpleadoFicha() {
           <h2>Contrato vigente</h2>
           {c ? (
             <div className="datos">
-              <Dato label="Tipo">{c.tipo_contrato}</Dato>
+              <Dato label="Tipo">{{ INDETERMINADO: 'Indeterminado', DETERMINADO: 'Determinado', PRUEBA: 'Periodo de prueba' }[c.tipo_contrato] ?? c.tipo_contrato}</Dato>
               <Dato label="Vigencia">{fecha(c.fecha_inicio)} – {c.fecha_fin ? fecha(c.fecha_fin) : 'Indefinida'}</Dato>
               <Dato label="Salario diario">{dinero(c.salario_diario)}</Dato>
               <Dato label="Salario diario integrado">{dinero(c.salario_diario_integrado)}</Dato>
@@ -109,7 +112,7 @@ export default function EmpleadoFicha() {
             <tbody>
               {e.permisos.map((p) => (
                 <tr key={p.id_solicitud}>
-                  <td>{p.tipo.replaceAll('_', ' ')}</td>
+                  <td>{{ VACACIONES: 'Vacaciones', INCAPACIDAD: 'Incapacidad', PERMISO_GOCE: 'Permiso con goce', PERMISO_SIN_GOCE: 'Permiso sin goce' }[p.tipo] ?? p.tipo}</td>
                   <td>{fecha(p.fecha_inicio)}</td>
                   <td>{fecha(p.fecha_fin)}</td>
                   <td><Badge>{p.estado_aprobacion}</Badge></td>
@@ -120,6 +123,46 @@ export default function EmpleadoFicha() {
           </table>
         </section>
       </div>
+      {(e.expedientes_digitales?.length > 0 || e.evaluaciones_desempeno?.length > 0) && (
+        <div className="grid-2">
+          <DocumentosMongo titulo="Expediente digital" icono={FileText} docs={e.expedientes_digitales} vacio="Sin documentos en el expediente." />
+          <DocumentosMongo titulo="Evaluaciones de desempeño" icono={Star} docs={e.evaluaciones_desempeno} vacio="Sin evaluaciones registradas." />
+        </div>
+      )}
     </>
+  );
+}
+
+// Documentos que viven en MongoDB: su forma puede variar, así que se muestran sus campos
+const OCULTOS = new Set(['_id', 'id_empleado', 'id_empresa', '__v']);
+const TITULOS = ['titulo', 'nombre', 'tipo', 'tipo_documento', 'periodo', 'documento'];
+const FECHAS = ['fecha', 'fecha_carga', 'fecha_evaluacion', 'creado_en', 'fecha_creacion'];
+const legible = (k) => k.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+const valor = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+function DocumentosMongo({ titulo, icono: Icono, docs = [], vacio }) {
+  return (
+    <section className="card">
+      <h2>{titulo}</h2>
+      {!docs.length ? <p className="sub">{vacio}</p> : (
+        <div className="doc-lista">
+          {docs.map((d, i) => {
+            const t = TITULOS.find((k) => d[k]);
+            const f = FECHAS.find((k) => d[k]);
+            const resto = Object.entries(d).filter(([k, v]) => !OCULTOS.has(k) && k !== t && k !== f && v !== null && v !== '');
+            return (
+              <div key={d._id ?? i} className="doc-item">
+                <Icono />
+                <div>
+                  <strong>{t ? valor(d[t]) : `Registro ${i + 1}`}</strong>
+                  {f && <small className="block">{fecha(String(d[f]).slice(0, 10))}</small>}
+                  {resto.slice(0, 4).map(([k, v]) => <small key={k} className="block">{legible(k)}: {valor(v)}</small>)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

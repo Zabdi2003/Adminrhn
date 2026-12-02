@@ -6,12 +6,13 @@ export async function listar({ q, id_empresa, estatus }, alcance) {
     SELECT e.id_empleado, e.numero_empleado, e.nombres, e.primer_apellido, e.segundo_apellido,
            e.curp, e.rfc, e.estatus, e.fecha_ingreso,
            em.nombre_comercial AS empresa, p.titulo_puesto AS puesto,
-           d.nombre AS departamento, NULL AS sucursal,
+           d.nombre AS departamento, s.nombre AS sucursal,
            COALESCE(c.fecha_fin < CURRENT_DATE, false) AS contrato_vencido
     FROM empleados e
     JOIN empresas em      ON em.id_empresa = e.id_empresa
     JOIN puestos p        ON p.id_puesto = e.id_puesto
     JOIN departamentos d  ON d.id_departamento = p.id_departamento
+    LEFT JOIN sucursales s ON s.id_sucursal = e.id_sucursal
     LEFT JOIN LATERAL (
       SELECT fecha_fin FROM contratos
       WHERE id_empleado = e.id_empleado
@@ -33,11 +34,12 @@ export async function listar({ q, id_empresa, estatus }, alcance) {
 export async function obtenerFicha(id) {
   const { rows } = await pool.query(`
     SELECT e.*, em.nombre_comercial AS empresa, p.titulo_puesto AS puesto,
-           p.salario_base_mensual, d.nombre AS departamento, NULL AS sucursal
+           p.salario_base_mensual, d.nombre AS departamento, s.nombre AS sucursal
     FROM empleados e
     JOIN empresas em      ON em.id_empresa = e.id_empresa
     JOIN puestos p        ON p.id_puesto = e.id_puesto
     JOIN departamentos d  ON d.id_departamento = p.id_departamento
+    LEFT JOIN sucursales s ON s.id_sucursal = e.id_sucursal
     WHERE e.id_empleado = $1`, [id]);
   if (!rows[0]) return null;
 
@@ -51,8 +53,8 @@ export async function obtenerFicha(id) {
                 ORDER BY fecha DESC LIMIT 10`, [id]),
     pool.query(`SELECT * FROM solicitudes_permisos WHERE id_empleado = $1
                 ORDER BY fecha_inicio DESC`, [id]),
-    dbMongo ? dbMongo.collection('expedientes_digitales').find({ id_empleado: idNum }).toArray() : [],
-    dbMongo ? dbMongo.collection('evaluaciones_desempeno').find({ id_empleado: idNum }).toArray() : [],
+    dbMongo.collection('expedientes_digitales').find({ id_empleado: idNum }).sort({ _id: -1 }).limit(50).toArray(),
+    dbMongo.collection('evaluaciones_desempeno').find({ id_empleado: idNum }).sort({ _id: -1 }).limit(50).toArray(),
   ]);
 
   return {
@@ -80,12 +82,12 @@ export async function crear(datos) {
     }
 
     const { rows } = await client.query(`
-      INSERT INTO empleados (id_empresa, id_puesto, numero_empleado, nombres,
+      INSERT INTO empleados (id_empresa, id_sucursal, id_puesto, numero_empleado, nombres,
                              primer_apellido, segundo_apellido, curp, rfc, nss,
                              correo_institucional, fecha_ingreso)
-      VALUES ($1, $2, $3, $4, $5, $6, UPPER($7), UPPER($8), $9, LOWER($10), $11)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, UPPER($8), UPPER($9), $10, LOWER($11), $12)
       RETURNING *`,
-      [datos.id_empresa, datos.id_puesto, datos.numero_empleado,
+      [datos.id_empresa, datos.id_sucursal || null, datos.id_puesto, datos.numero_empleado,
        datos.nombres, datos.primer_apellido, datos.segundo_apellido || null,
        datos.curp, datos.rfc, datos.nss, datos.correo_institucional, datos.fecha_ingreso]);
     const empleado = rows[0];

@@ -1,3 +1,5 @@
+import { ShieldCheck } from 'lucide-react';
+import { Vacio } from '../components/UI.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -16,7 +18,7 @@ export default function Alertas() {
     <>
       <header className="page-head">
         <div>
-          <h1>Alertas de IA</h1>
+          <h1>Alertas de auditoría</h1>
           <p className="sub">Hallazgos de la auditoría de nómina. Revisa las de severidad ALTA antes de pagar.</p>
         </div>
       </header>
@@ -35,7 +37,7 @@ export default function Alertas() {
             <AlertaItem key={a.id_alerta} alerta={a} puedeRevisar={puede('SUPER_ADMIN', 'CONTADOR')} onCambio={recargar}
               extra={<Link to={`/nominas/${a.id_nomina}`} className="muted-link">{a.empresa} · {a.periodo_nombre}</Link>} />
           ))}
-          {alertas?.length === 0 && <p className="empty">No hay alertas {f.revisada === 'false' ? 'pendientes' : ''}. Corre una auditoría desde el detalle de una nómina.</p>}
+          {alertas?.length === 0 && <Vacio icono={ShieldCheck} titulo={f.revisada === 'false' ? 'Nada pendiente por revisar' : 'Sin alertas'}>Las alertas aparecen al auditar una nómina desde su detalle.</Vacio>}
         </div>
       </section>
     </>

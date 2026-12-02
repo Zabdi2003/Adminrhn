@@ -12,6 +12,7 @@ import nominasRoutes from './routes/nominas.routes.js';
 import alertasRoutes from './routes/alertas.routes.js';
 import iaRoutes from './routes/ia.routes.js';
 import usuariosRoutes from './routes/usuarios.routes.js';
+import respaldosRoutes from './routes/respaldos.routes.js';
 
 const app = express();
 
@@ -50,6 +51,7 @@ app.use('/api/permisos', permisosRoutes);
 app.use('/api/nominas', nominasRoutes);
 app.use('/api/alertas', alertasRoutes);
 app.use('/api/ia', iaRoutes);
+app.use('/api/admin/respaldos', respaldosRoutes);
 app.use('/api/admin', usuariosRoutes);
 
 app.use((req, res) => {
@@ -58,7 +60,7 @@ app.use((req, res) => {
 
 // Traduce errores a mensajes entendibles
 app.use((err, req, res, next) => {
-  if (err.status) return res.status(err.status).json({ error: err.message });
+  if (err.status) return res.status(err.status).json({ error: err.message, ...(err.codigo ? { codigo: err.codigo } : {}) });
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'El archivo no puede pesar más de 5 MB' });
 
   switch (err.code) {

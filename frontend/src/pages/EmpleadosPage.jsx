@@ -1,3 +1,5 @@
+import { Search, UserPlus, Users } from 'lucide-react';
+import { Vacio, Cargando } from '../components/UI.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -38,7 +40,7 @@ export default function EmpleadosPage() {
           <h1>Empleados</h1>
           <p className="sub">Consulta de todas las empresas cliente del despacho</p>
         </div>
-        <Link to="/empleados/nuevo" className="btn primary">+ Registrar empleado</Link>
+        <Link to="/empleados/nuevo" className="btn primary"><UserPlus /> Registrar empleado</Link>
       </header>
 
       <section className="stats">
@@ -51,8 +53,9 @@ export default function EmpleadosPage() {
 
       <section className="card">
         <div className="filters">
-          <input name="q" value={filtros.q} onChange={cambiar}
-                 placeholder="Buscar por nombre, número, CURP o RFC…" className="grow" />
+          <span className="buscador"><Search aria-hidden="true" />
+          <input name="q" value={filtros.q} onChange={cambiar} aria-label="Buscar empleado"
+                 placeholder="Buscar por nombre, número, CURP o RFC…" /></span>
           <select name="id_empresa" value={filtros.id_empresa} onChange={cambiar}>
             <option value="">Todas las empresas</option>
             {empresas.map((e) => <option key={e.id_empresa} value={e.id_empresa}>{e.nombre_comercial}</option>)}
@@ -65,6 +68,7 @@ export default function EmpleadosPage() {
 
         {error && <div className="alert-box">{error}</div>}
 
+        {cargando && !empleados.length ? <Cargando filas={5} /> : (
         <div className="table-wrap">
           <table>
             <thead>
@@ -75,7 +79,7 @@ export default function EmpleadosPage() {
             </thead>
             <tbody>
               {empleados.map((e) => (
-                <tr key={e.id_empleado} onClick={() => navigate(`/empleados/${e.id_empleado}`)}>
+                <tr key={e.id_empleado} className="clic" onClick={() => navigate(`/empleados/${e.id_empleado}`)}>
                   <td>
                     <div className="person">
                       <span className="avatar">{iniciales(e)}</span>
@@ -97,11 +101,12 @@ export default function EmpleadosPage() {
                 </tr>
               ))}
               {!cargando && empleados.length === 0 && (
-                <tr><td colSpan="7" className="empty">No hay empleados con esos filtros.</td></tr>
+                <tr><td colSpan="7"><Vacio icono={Users} titulo="Ningún empleado coincide">Prueba con otro nombre, CURP o quita los filtros.</Vacio></td></tr>
               )}
             </tbody>
           </table>
         </div>
+        )}
       </section>
     </>
   );

@@ -129,7 +129,10 @@ export async function usuariosConSesion() {
   await cerrarVencidasTodas();
   const { rows } = await pool.query(`
     SELECT u.id_usuario, u.correo, u.rol, u.activo, u.ultimo_acceso,
-           COALESCE(e.nombres || ' ' || e.primer_apellido, 'Despacho') AS nombre,
+           COALESCE(e.nombres || ' ' || e.primer_apellido, u.nombre, split_part(u.correo, '@', 1)) AS nombre,
+           u.debe_cambiar_password, u.creado_en, u.id_empleado,
+           (SELECT COALESCE(json_agg(ue.id_empresa ORDER BY ue.id_empresa), '[]'::json)
+            FROM usuarios_empresas ue WHERE ue.id_usuario = u.id_usuario) AS ids_empresas,
            (SELECT string_agg(em.nombre_comercial, ' · ' ORDER BY em.nombre_comercial)
             FROM usuarios_empresas ue JOIN empresas em ON em.id_empresa = ue.id_empresa
             WHERE ue.id_usuario = u.id_usuario) AS empresas,

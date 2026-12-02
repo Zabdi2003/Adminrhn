@@ -1,5 +1,5 @@
 import { pool } from '../config/db.js';
-import { getMongoDb } from '../config/mongo.js';
+import * as alertas from './alertas.service.js';
 
 export async function listar({ id_empresa }, alcance) {
   const { rows } = await pool.query(`
@@ -16,15 +16,9 @@ export async function listar({ id_empresa }, alcance) {
     GROUP BY n.id_nomina, em.nombre_comercial
     ORDER BY n.fecha_inicio DESC, em.nombre_comercial`, [id_empresa || null, alcance]);
 
-  const dbMongo = getMongoDb();
-  if (dbMongo && rows.length > 0) {
-    const ids = rows.map((r) => r.id_nomina);
-    const docs = await dbMongo.collection('bitacora_auditoria')
-      .find({ id_nomina: { $in: ids }, revisada: { $ne: true } })
-      .toArray();
-    for (const r of rows) {
-      r.alertas_pendientes = docs.filter((doc) => doc.id_nomina === r.id_nomina).length;
-    }
+  if (rows.length) {
+    const pendientes = await alertas.pendientesPor('id_nomina', rows.map((r) => r.id_nomina));
+    for (const r of rows) r.alertas_pendientes = pendientes.get(r.id_nomina) ?? 0;
   }
 
   return rows.map((r) => ({ ...r, neto: r.percepciones - r.deducciones }));
@@ -66,16 +60,13 @@ export async function detalle(id) {
   }
   const recibos = [...porEmpleado.values()].map((r) => ({ ...r, neto: r.percepciones - r.deducciones }));
 
-  const dbMongo = getMongoDb();
-  const alertas = dbMongo
-    ? await dbMongo.collection('bitacora_auditoria').find({ id_nomina: Number(id) }).toArray()
-    : [];
+  const listaAlertas = await alertas.listar({ id_nomina: id });
 
   const totales = recibos.reduce((t, r) => ({
     percepciones: t.percepciones + r.percepciones, deducciones: t.deducciones + r.deducciones, neto: t.neto + r.neto,
   }), { percepciones: 0, deducciones: 0, neto: 0 });
 
-  return { ...n, recibos, alertas, totales };
+  return { ...n, recibos, alertas: listaAlertas, totales };
 }
 
 export async function crear(d) {
@@ -87,9 +78,14 @@ export async function crear(d) {
 }
 
 export async function guardarLinea(idNomina, { id_empleado, id_concepto, monto }) {
+  // Actualiza si ya existe ese concepto para el empleado; si no, lo inserta
+  const act = await pool.query(`
+    UPDATE nominas_detalles SET monto = $4
+    WHERE id_nomina = $1 AND id_empleado = $2 AND id_concepto = $3 RETURNING *`,
+    [idNomina, id_empleado, id_concepto, monto]);
+  if (act.rows[0]) return act.rows[0];
   const { rows } = await pool.query(`
     INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto) VALUES ($1, $2, $3, $4)
-    ON CONFLICT (id_nomina, id_empleado, id_concepto) DO UPDATE SET monto = EXCLUDED.monto
     RETURNING *`, [idNomina, id_empleado, id_concepto, monto]);
   return rows[0];
 }
@@ -101,23 +97,32 @@ export async function borrarLinea(idNomina, idDetalle) {
 
 // Sueldo base = salario diario × días del periodo − faltas
 export async function generarSueldos(n) {
-  const { rowCount } = await pool.query(`
-    INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto)
-    SELECT $1, e.id_empleado, (SELECT id_concepto FROM conceptos_nomina WHERE codigo = 'P001'),
-           ROUND(c.salario_diario * (($4::date - $3::date + 1) - COALESCE(f.faltas, 0)), 2)
-    FROM empleados e
-    JOIN LATERAL (
-      SELECT salario_diario FROM contratos
-      WHERE id_empleado = e.id_empleado
-      ORDER BY fecha_inicio DESC LIMIT 1
-    ) c ON TRUE
-    LEFT JOIN LATERAL (SELECT COUNT(*) AS faltas FROM asistencias a
-                       WHERE a.id_empleado = e.id_empleado AND a.estatus = 'FALTA'
-                         AND a.fecha BETWEEN $3 AND $4) f ON TRUE
-    WHERE e.id_empresa = $2 AND e.estatus = 'ACTIVO' AND e.fecha_ingreso <= $4
-    ON CONFLICT (id_nomina, id_empleado, id_concepto) DO UPDATE SET monto = EXCLUDED.monto`,
-    [n.id_nomina, n.id_empresa, n.fecha_inicio, n.fecha_fin]);
-  return rowCount;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [p001] } = await client.query("SELECT id_concepto FROM conceptos_nomina WHERE codigo = 'P001'");
+    if (!p001) throw Object.assign(new Error('No existe el concepto P001 (Sueldo Base) en el catálogo'), { status: 400 });
+    // Se recalcula: se quita el sueldo base anterior de esta nómina y se vuelve a generar
+    await client.query('DELETE FROM nominas_detalles WHERE id_nomina = $1 AND id_concepto = $2', [n.id_nomina, p001.id_concepto]);
+    const { rowCount } = await client.query(`
+      INSERT INTO nominas_detalles (id_nomina, id_empleado, id_concepto, monto)
+      SELECT $1, e.id_empleado, $5,
+             GREATEST(ROUND(c.salario_diario * (($4::date - $3::date + 1) - COALESCE(f.faltas, 0)), 2), 0)
+      FROM empleados e
+      JOIN v_contrato_actual c ON c.id_empleado = e.id_empleado
+      LEFT JOIN LATERAL (SELECT COUNT(*) AS faltas FROM asistencias a
+                         WHERE a.id_empleado = e.id_empleado AND a.estatus = 'FALTA'
+                           AND a.fecha BETWEEN $3 AND $4) f ON TRUE
+      WHERE e.id_empresa = $2 AND e.estatus = 'ACTIVO' AND e.fecha_ingreso <= $4`,
+      [n.id_nomina, n.id_empresa, n.fecha_inicio, n.fecha_fin, p001.id_concepto]);
+    await client.query('COMMIT');
+    return rowCount;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 export async function cambiarEstatus(id, estatus) {
@@ -127,11 +132,6 @@ export async function cambiarEstatus(id, estatus) {
 }
 
 export async function alertasAltasPendientes(id) {
-  const dbMongo = getMongoDb();
-  if (!dbMongo) return 0;
-  return await dbMongo.collection('bitacora_auditoria').countDocuments({
-    id_nomina: Number(id),
-    severidad: 'ALTA',
-    revisada: { $ne: true },
-  });
+  const m = await alertas.pendientesPor('id_nomina', [id], { severidad: 'ALTA' });
+  return m.get(Number(id)) ?? 0;
 }

@@ -46,6 +46,27 @@ async function request(path, { body, method = 'GET', archivo } = {}) {
   return data;
 }
 
+// Descarga un archivo binario (por ejemplo el ZIP del respaldo) con la sesión actual
+async function descargar(path, { method = 'POST' } = {}) {
+  const token = sesion.leer()?.token;
+  const res = await fetch(`${API_BASE}${path}`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && token) alExpirar(data.error);
+    throw new Error(data.error || `Error ${res.status}`);
+  }
+  ultimaActividad = Date.now();
+  const nombre = res.headers.get('Content-Disposition')?.match(/filename="(.+?)"/)?.[1] ?? 'respaldo.zip';
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: nombre });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { nombre, tamano: blob.size };
+}
+
 const qs = (params = {}) => {
   const limpio = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null));
   const s = new URLSearchParams(limpio).toString();
@@ -59,9 +80,18 @@ export const api = {
   login: (correo, password) => post('/auth/login', { correo, password }),
   me: () => request('/auth/me'),
   logout: () => post('/auth/logout'),
+  cambiarPassword: (actual, nueva) => post('/auth/cambiar-password', { actual, nueva }),
 
   adminUsuarios: () => request('/admin/usuarios'),
+  crearUsuario: (d) => post('/admin/usuarios', d),
+  actualizarUsuario: (id, d) => patch(`/admin/usuarios/${id}`, d),
+  restablecerPassword: (id) => post(`/admin/usuarios/${id}/restablecer`),
+  empleadosSinCuenta: () => request('/admin/usuarios/empleados-sin-cuenta'),
   activarUsuario: (id, activo) => patch(`/admin/usuarios/${id}`, { activo }),
+  estadoIA: () => request('/admin/ia'),
+  probarIA: () => post('/admin/ia/probar'),
+  respaldos: () => request('/admin/respaldos'),
+  crearRespaldo: () => descargar('/admin/respaldos'),
   historialSesiones: () => request('/admin/sesiones'),
   cerrarSesionDe: (idSesion) => request(`/admin/sesiones/${idSesion}`, { method: 'DELETE' }),
   panel: () => request('/panel'),

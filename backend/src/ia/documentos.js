@@ -97,29 +97,30 @@ export async function extraerDocumento(buffer, mimetype) {
     throw Object.assign(new Error('Sube un PDF o una imagen (PNG, JPG o WEBP)'), { status: 400 });
   }
 
+  let avisoIA = null;
   if (iaDisponible()) {
-    const b64 = buffer.toString('base64');
-    const bloque = esPdf
-      ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } }
-      : { type: 'image', source: { type: 'base64', media_type: mimetype, data: b64 } };
     try {
       const crudo = await pedirJSON({
         system: PROMPT,
-        content: [bloque, { type: 'text', text: 'Extrae los datos de este documento.' }],
+        texto: 'Extrae los datos de este documento.',
+        archivo: { mime: mimetype, base64: buffer.toString('base64') },
       });
       return { metodo: 'ia', ...normalizar(crudo) };
     } catch (e) {
-      console.error('Fallo la extracción con IA, se usan reglas:', e.message);
-      if (!esPdf) throw Object.assign(new Error('No se pudo leer la imagen con IA. Intenta de nuevo o captura los datos a mano.'), { status: 502 });
+      console.error('Falló la extracción con IA, se usan reglas:', e.message);
+      avisoIA = e.message;
+      if (!esPdf) throw Object.assign(new Error(`No se pudo leer la imagen con IA: ${e.message}`), { status: 502 });
     }
   }
 
   if (!esPdf) {
-    throw Object.assign(new Error('Para leer imágenes se necesita la IA (configura ANTHROPIC_API_KEY en el .env). Sin IA solo se leen PDF con texto.'), { status: 422 });
+    throw Object.assign(new Error('Para leer imágenes se necesita la IA (configura GEMINI_API_KEY en el .env del servidor). Sin IA solo se leen PDF con texto.'), { status: 422 });
   }
   const text = await textoDePdf(buffer);
   if (!text.trim()) {
     throw Object.assign(new Error('El PDF no tiene texto (parece escaneado). Para leerlo se necesita la IA.'), { status: 422 });
   }
-  return { metodo: 'reglas', ...normalizar(extraerPorReglas(text)) };
+  const r = normalizar(extraerPorReglas(text));
+  if (avisoIA) r.advertencias.unshift(`La IA no respondió (${avisoIA}); se leyó por reglas.`);
+  return { metodo: 'reglas', ...r };
 }

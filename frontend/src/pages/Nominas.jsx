@@ -1,3 +1,5 @@
+import { Plus, Banknote } from 'lucide-react';
+import { Vacio } from '../components/UI.jsx';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -39,7 +41,7 @@ export default function Nominas() {
           <p className="sub">Periodos de pago por empresa con su neto y alertas de auditoría</p>
         </div>
         {puede('SUPER_ADMIN', 'CONTADOR') && !form && (
-          <button className="btn primary" onClick={() => setForm(nuevaNomina())}>+ Nueva nómina</button>
+          <button className="btn primary" onClick={() => setForm(nuevaNomina())}><Plus /> Nueva nómina</button>
         )}
       </header>
 
@@ -80,7 +82,7 @@ export default function Nominas() {
             </thead>
             <tbody>
               {nominas?.map((n) => (
-                <tr key={n.id_nomina} onClick={() => navigate(`/nominas/${n.id_nomina}`)}>
+                <tr key={n.id_nomina} className="clic" onClick={() => navigate(`/nominas/${n.id_nomina}`)}>
                   <td><strong>{n.periodo_nombre}</strong><small className="block">{fecha(n.fecha_inicio)} – {fecha(n.fecha_fin)}</small></td>
                   <td>{n.empresa}</td>
                   <td>{fecha(n.fecha_pago)}</td>
@@ -94,7 +96,7 @@ export default function Nominas() {
                   </td>
                 </tr>
               ))}
-              {nominas?.length === 0 && <tr><td colSpan="8" className="empty">No hay nóminas registradas.</td></tr>}
+              {nominas?.length === 0 && <tr><td colSpan="8"><Vacio icono={Banknote} titulo="No hay nóminas todavía">Crea el primer periodo con “Nueva nómina”.</Vacio></td></tr>}
             </tbody>
           </table>
         </div>

@@ -1,3 +1,4 @@
+import { Sparkles, ListChecks, Check, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../services/api.js';
 import Badge from './Badge.jsx';
@@ -23,14 +24,14 @@ export default function AlertaItem({ alerta: a, puedeRevisar, onCambio, extra })
         <Badge tono={TONO[a.severidad]}>{a.severidad}</Badge>
         <strong>{TIPOS[a.tipo]}</strong>
         {a.nombres && <span>· {a.nombres} {a.primer_apellido}</span>}
-        <span className={`origen ${a.origen === 'IA' ? 'ia' : ''}`}>{a.origen === 'IA' ? '✦ Explicada por IA' : 'Regla'}</span>
+        <span className={`origen ${a.origen === 'IA' ? 'ia' : ''}`}>{a.origen === 'IA' ? <><Sparkles /> Explicada por IA</> : <><ListChecks /> Regla automática</>}</span>
       </div>
       <p>{a.descripcion}</p>
       <div className="alerta-foot">
         {extra}
         {puedeRevisar && (
           <button className="btn small" onClick={alternar} disabled={guardando}>
-            {a.revisada ? 'Marcar como pendiente' : 'Marcar como revisada'}
+            {a.revisada ? <><RotateCcw /> Marcar como pendiente</> : <><Check /> Marcar como revisada</>}
           </button>
         )}
       </div>

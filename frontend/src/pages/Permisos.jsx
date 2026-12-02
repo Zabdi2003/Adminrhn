@@ -4,6 +4,8 @@ import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
 import SelectEmpresa from '../components/SelectEmpresa.jsx';
+import { useAviso, useConfirmar, Vacio } from '../components/UI.jsx';
+import { Check, X, Send, CalendarClock } from 'lucide-react';
 import { fecha, hoyISO, nombreCompleto } from '../utils.js';
 
 const TIPOS = { VACACIONES: 'Vacaciones', INCAPACIDAD: 'Incapacidad', PERMISO_GOCE: 'Permiso con goce', PERMISO_SIN_GOCE: 'Permiso sin goce' };
@@ -11,6 +13,8 @@ const NIVEL = { ok: 'ok', revisar: 'warn', no: 'danger' };
 
 export default function Permisos() {
   const { usuario, puede } = useAuth();
+  const avisar = useAviso();
+  const confirmar = useConfirmar();
   const esEmpleado = usuario.rol === 'EMPLEADO';
   const [estado, setEstado] = useState(esEmpleado ? '' : 'PENDIENTE');
   const { datos: solicitudes, error, recargar } = useCarga(() => api.permisos({ estado }), [estado]);
@@ -41,14 +45,22 @@ export default function Permisos() {
     setAviso(null);
     try {
       await api.crearPermiso({ ...s, id_empleado: Number(s.id_empleado) });
-      setAviso({ tipo: 'ok', texto: 'Solicitud enviada. Quedó pendiente de aprobación.' });
+      setAviso(null);
+      avisar('Solicitud enviada. Quedó pendiente de aprobación.');
       recargar();
     } catch (err) { setAviso({ tipo: 'error', texto: err.message }); }
   }
 
-  async function resolver(id, decision) {
-    try { await api.resolverPermiso(id, decision); recargar(); }
-    catch (err) { setAviso({ tipo: 'error', texto: err.message }); }
+  async function resolver(p, decision) {
+    if (decision === 'RECHAZADO' && !(await confirmar({
+      titulo: 'Rechazar solicitud', accion: 'Rechazar', peligro: true,
+      texto: `Se rechazará la solicitud de ${p.nombres} ${p.primer_apellido} (${TIPOS[p.tipo].toLowerCase()}, ${p.dias_habiles} día(s)).`,
+    }))) return;
+    try {
+      await api.resolverPermiso(p.id_solicitud, decision);
+      avisar(decision === 'APROBADO' ? 'Solicitud aprobada' : 'Solicitud rechazada');
+      recargar();
+    } catch (err) { avisar(err.message, 'error'); }
   }
 
   return (
@@ -87,7 +99,7 @@ export default function Permisos() {
           </p>
         )}
         {aviso && <div className={`${aviso.tipo === 'ok' ? 'ok-box' : 'alert-box'} top`}>{aviso.texto}</div>}
-        <div className="actions inline"><button className="btn primary">Enviar solicitud</button></div>
+        <div className="actions inline"><button className="btn primary"><Send /> Enviar solicitud</button></div>
       </form>
 
       <section className="card">
@@ -122,13 +134,13 @@ export default function Permisos() {
               )}
               {p.estado_aprobacion === 'PENDIENTE' && puede('SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA') && (
                 <div className="actions inline">
-                  <button className="btn small" onClick={() => resolver(p.id_solicitud, 'RECHAZADO')}>Rechazar</button>
-                  <button className="btn small primary" onClick={() => resolver(p.id_solicitud, 'APROBADO')}>Aprobar</button>
+                  <button className="btn small" onClick={() => resolver(p, 'RECHAZADO')}><X /> Rechazar</button>
+                  <button className="btn small primary" onClick={() => resolver(p, 'APROBADO')}><Check /> Aprobar</button>
                 </div>
               )}
             </article>
           ))}
-          {solicitudes?.length === 0 && <p className="empty">No hay solicitudes {estado === 'PENDIENTE' ? 'pendientes' : ''}.</p>}
+          {solicitudes?.length === 0 && <Vacio icono={CalendarClock} titulo={estado === 'PENDIENTE' ? 'No hay solicitudes por aprobar' : 'No hay solicitudes'} />}
         </div>
       </section>
     </>

@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
+import CambioObligatorio from './pages/CambioObligatorio.jsx';
 import Panel from './pages/Panel.jsx';
 import EmpleadosPage from './pages/EmpleadosPage.jsx';
 import EmpleadoNuevo from './pages/EmpleadoNuevo.jsx';
@@ -13,6 +14,8 @@ import Nominas from './pages/Nominas.jsx';
 import NominaDetalle from './pages/NominaDetalle.jsx';
 import Alertas from './pages/Alertas.jsx';
 import Usuarios from './pages/Usuarios.jsx';
+import Respaldos from './pages/Respaldos.jsx';
+import Perfil from './pages/Perfil.jsx';
 
 const STAFF = ['SUPER_ADMIN', 'CONTADOR', 'ADMIN_EMPRESA'];
 
@@ -32,6 +35,9 @@ export default function App() {
     );
   }
 
+  // Cuenta nueva o contraseña restablecida: primero debe elegir una contraseña propia
+  if (usuario.debe_cambiar_password) return <CambioObligatorio />;
+
   const inicio = usuario.rol === 'EMPLEADO' ? `/empleados/${usuario.id_empleado}` : '/panel';
 
   return (
@@ -49,6 +55,8 @@ export default function App() {
         <Route path="/nominas/:id" element={<Solo roles={STAFF}><NominaDetalle /></Solo>} />
         <Route path="/alertas" element={<Solo roles={STAFF}><Alertas /></Solo>} />
         <Route path="/usuarios" element={<Solo roles={['SUPER_ADMIN']}><Usuarios /></Solo>} />
+        <Route path="/respaldos" element={<Solo roles={['SUPER_ADMIN']}><Respaldos /></Solo>} />
+        <Route path="/perfil" element={<Perfil />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

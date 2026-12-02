@@ -50,8 +50,17 @@ export function AuthProvider({ children }) {
 
   const puede = (...roles) => Boolean(usuario && roles.includes(usuario.rol));
 
+  // Tras cambiar la contraseña obligatoria se quita la marca de la sesión guardada
+  function passwordActualizada() {
+    const actual = sesion.leer();
+    if (!actual) return;
+    const u = { ...actual.usuario, debe_cambiar_password: false };
+    sesion.guardar({ ...actual, usuario: u });
+    setUsuario(u);
+  }
+
   return (
-    <AuthContext.Provider value={{ usuario, empresas, infoSesion, aviso, setAviso, entrar, salir, limpiar, puede }}>
+    <AuthContext.Provider value={{ usuario, empresas, infoSesion, aviso, setAviso, entrar, salir, limpiar, puede, passwordActualizada }}>
       {children}
     </AuthContext.Provider>
   );

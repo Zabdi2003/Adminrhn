@@ -4,6 +4,8 @@ import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
 import { dinero } from '../utils.js';
+import { Plus } from 'lucide-react';
+import { useAviso } from '../components/UI.jsx';
 
 /*
  * Cada pestaña define: cómo cargar, columnas de la tabla, campos del formulario
@@ -67,11 +69,13 @@ function Formulario({ config, onCreado }) {
     if (config.campos.some(([, , o]) => o?.tipo === 'departamento')) api.departamentos().then(setDepartamentos);
   }, [config]);
 
+  const avisar = useAviso();
   async function guardar(e) {
     e.preventDefault();
     setError('');
     try {
       await config.crear(valores);
+      avisar('Registro agregado');
       setValores({});
       onCreado();
     } catch (err) { setError(err.message); }
@@ -95,7 +99,7 @@ function Formulario({ config, onCreado }) {
         {config.campos.map((c) => <label key={c[0]} className="field"><span>{c[1]}</span>{control(c)}</label>)}
       </div>
       {error && <div className="alert-box top">{error}</div>}
-      <div className="actions inline"><button className="btn primary">Agregar</button></div>
+      <div className="actions inline"><button className="btn primary"><Plus /> Agregar</button></div>
     </form>
   );
 }

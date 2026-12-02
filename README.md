@@ -1,18 +1,18 @@
-# Nómina Despacho · Plataforma de RRHH y nómina multi-empresa
+# AdminRHN · Plataforma de RRHH y nómina multiempresa
 
 Sistema para un despacho contable que administra a varias empresas cliente:
 empleados, asistencias (registro electrónico 2027), permisos, nómina y auditoría con IA.
 
 **Stack:** React + Vite · Node.js + Express · PostgreSQL · Claude API (opcional)
 
-## Base de datos
-Orden de carga (PostgreSQL 18, puerto 5433):
-```cmd
-psql -U postgres -p 5433 -d rrhh_nomina -f database\schema.sql
-psql -U postgres -p 5433 -d rrhh_nomina -f database\migraciones\001_mejoras_despacho.sql
-psql -U postgres -p 5433 -d rrhh_nomina -f database\migraciones\002_login_y_datos_demo.sql
-psql -U postgres -p 5433 -d rrhh_nomina -f database\migraciones\003_sesiones.sql
-```
+## Bases de datos
+- **PostgreSQL**: empresas, empleados, contratos, asistencias, permisos, nómina, usuarios, sesiones y respaldos.
+- **MongoDB**: alertas de auditoría (`bitacora_auditoria`), expedientes digitales y evaluaciones de desempeño.
+
+Para una base nueva basta con cargar `database/schema.sql`. **Al arrancar, el backend completa el esquema solo**
+(`backend/src/config/esquema.sql`): agrega las tablas y columnas de las migraciones 001 y 003, el historial de
+respaldos y los datos de cuenta, sin tocar lo que ya existe. Las migraciones de `database/migraciones` quedan
+como referencia; la 002 solo carga datos de demostración.
 
 ## Levantar en local
 Doble clic en `iniciar.bat`, o a mano en dos ventanas:
@@ -21,14 +21,6 @@ cd /d "D:\proyecto lua\backend"  &&  npm run dev      & rem http://localhost:300
 cd /d "D:\proyecto lua\frontend" &&  npm run dev      & rem http://localhost:5173
 ```
 La primera vez: `npm install` en cada carpeta y copiar `backend\.env.example` a `backend\.env`.
-
-## Cuentas de prueba (contraseña `Demo2026!`)
-| Correo | Rol | Ve |
-|---|---|---|
-| despacho@nominadespacho.mx | SUPER_ADMIN | Todas las empresas |
-| sofia.ramirez@tecnomorelia.com | CONTADOR | Nexos Agro y TecnoMorelia; opera nómina |
-| admin.rh@nexosagro.com | ADMIN_EMPRESA | Solo Nexos Agro; no paga nómina |
-| mariana.lopez@nexosagro.com | EMPLEADO | Su ficha y sus permisos |
 
 ## Módulos
 - **Panel:** resumen por empresa cliente (alertas, permisos, incidencias, contratos vencidos).
@@ -55,13 +47,33 @@ La primera vez: `npm install` en cada carpeta y copiar `backend\.env.example` a 
 - **Usuarios y sesiones** (solo SUPER_ADMIN): quién está conectado y desde dónde, cerrar la sesión de alguien,
   desactivar o reactivar cuentas, e historial con el motivo de cada cierre.
 
-## Activar la IA
-En `backend\.env`:
-```
-ANTHROPIC_API_KEY=tu_llave
-IA_MODEL=claude-haiku-5-5
-```
-Sin llave el sistema funciona completo usando solo reglas.
+## Cuentas
+Las contraseñas **no** están en el repositorio ni en la pantalla de inicio: solo se guardan cifradas (bcrypt).
+El administrador del despacho las entrega en privado y puede crear usuarios, cambiar su rol y empresas,
+restablecer contraseñas (genera una temporal que se debe cambiar al entrar) y desactivar cuentas desde
+**Usuarios y sesiones**. Cada quien cambia la suya en **Mi perfil**. Tras 5 intentos fallidos, el inicio
+de sesión se bloquea 5 minutos.
+
+## Respaldos
+En **Respaldos** (solo el dueño del despacho) un botón descarga un ZIP con:
+- `postgresql.sql`: datos de todas las tablas en una transacción, ordenados por llaves foráneas.
+- `mongodb/*.json`: cada colección en EJSON (conserva ObjectId y fechas).
+- `LEEME.txt` con los comandos para restaurar y `manifiesto.json` con los conteos.
+
+No depende de `pg_dump`, así que funciona en cualquier servidor. Cada respaldo queda en el historial
+(quién, cuándo, tamaño y si falló). El archivo no se guarda en el servidor.
+
+## Activar la IA (gratis con Gemini)
+1. Crea una llave en Google AI Studio (https://aistudio.google.com/apikey).
+2. En el `.env` del servidor: `GEMINI_API_KEY=tu_llave` (modelo por defecto `gemini-3.5-flash-lite`).
+3. Reinicia el backend. En el **Panel**, el dueño del despacho puede usar **Probar conexión**.
+
+También funciona con Claude (`ANTHROPIC_API_KEY`). Sin ninguna llave, todo funciona solo con reglas,
+y si se acaba la cuota gratuita la auditoría sigue con reglas en lugar de fallar.
+
+**Privacidad:** en el plan gratuito, Google puede usar lo que se envía para mejorar sus productos. La auditoría
+manda solo ids y montos (nunca nombres, CURP, RFC ni NSS), pero la lectura de documentos sí envía el archivo:
+con el plan gratuito úsala solo con documentos de prueba.
 
 ## API
 | Método | Ruta | Rol |
@@ -79,3 +91,7 @@ Sin llave el sistema funciona completo usando solo reglas.
 | POST | /api/auth/logout | Sesión |
 | GET/PATCH | /api/admin/usuarios · /api/admin/usuarios/:id | SUPER_ADMIN |
 | GET/DELETE | /api/admin/sesiones · /api/admin/sesiones/:id | SUPER_ADMIN |
+| POST/PATCH | /api/admin/usuarios · /api/admin/usuarios/:id · POST /:id/restablecer | SUPER_ADMIN |
+| GET/POST | /api/admin/respaldos | SUPER_ADMIN |
+| GET/POST | /api/admin/ia · /api/admin/ia/probar | SUPER_ADMIN |
+| POST | /api/auth/cambiar-password | Sesión |

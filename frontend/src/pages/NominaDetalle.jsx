@@ -1,8 +1,11 @@
+import { ArrowLeft } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useAviso, useConfirmar, Cargando, ErrorCarga } from '../components/UI.jsx';
+import { Sparkles, Calculator, ChevronDown, ChevronUp, Trash2, Save } from 'lucide-react';
 import Badge from '../components/Badge.jsx';
 import AlertaItem from '../components/AlertaItem.jsx';
 import { dinero, fecha } from '../utils.js';
@@ -17,6 +20,8 @@ const SIGUIENTE = {
 export default function NominaDetalle() {
   const { id } = useParams();
   const { puede } = useAuth();
+  const avisar = useAviso();
+  const confirmar = useConfirmar();
   const operar = puede('SUPER_ADMIN', 'CONTADOR');
   const { datos: n, error, recargar } = useCarga(() => api.nomina(id), [id]);
   const [abierto, setAbierto] = useState(null);
@@ -38,13 +43,26 @@ export default function NominaDetalle() {
     setAviso(null);
     try {
       const r = await fn();
-      if (exito) setAviso({ tipo: 'ok', texto: exito(r) });
+      if (exito) avisar(exito(r));
       await recargar();
     } catch (e) {
       setAviso({ tipo: 'error', texto: e.message });
     } finally {
       setOcupado('');
     }
+  }
+
+  async function cambiarEstatus(estatus) {
+    const textos = {
+      PAGADA: ['Marcar como pagada', `Se registrará la nómina ${n.periodo_nombre} de ${n.empresa} como pagada. Ya no se podrán modificar sus recibos.`, false],
+      CANCELADA: ['Cancelar nómina', `La nómina ${n.periodo_nombre} quedará cancelada y no se podrá reactivar.`, true],
+    };
+    if (textos[estatus]) {
+      const [titulo, texto, peligro] = textos[estatus];
+      if (!(await confirmar({ titulo, texto, accion: titulo, peligro }))) return;
+    }
+    const nombres = { PAGADA: 'pagada', CANCELADA: 'cancelada', CALCULADA: 'calculada', BORRADOR: 'en borrador' };
+    await accion(estatus, () => api.estatusNomina(id, estatus), () => `La nómina quedó ${nombres[estatus]}.`);
   }
 
   const auditar = () => accion('auditar', () => api.auditarNomina(id), (r) =>
@@ -60,8 +78,8 @@ export default function NominaDetalle() {
     setLinea({ ...linea, monto: '' });
   }
 
-  if (error) return <div className="alert-box">{error}</div>;
-  if (!n) return <p className="sub">Cargando…</p>;
+  if (error) return <ErrorCarga error={error} reintentar={recargar} />;
+  if (!n) return <section className="card"><Cargando filas={6} /></section>;
 
   const pendientes = n.alertas.filter((a) => !a.revisada);
   const altas = pendientes.filter((a) => a.severidad === 'ALTA').length;
@@ -69,7 +87,7 @@ export default function NominaDetalle() {
 
   return (
     <>
-      <Link to="/nominas" className="back">← Nómina</Link>
+      <Link to="/nominas" className="back"><ArrowLeft aria-hidden="true" /> Nómina</Link>
       <header className="page-head">
         <div>
           <h1>{n.periodo_nombre}</h1>
@@ -84,7 +102,7 @@ export default function NominaDetalle() {
         <div className="stat"><span>Recibos</span><strong>{n.recibos.length}</strong></div>
         <div className="stat"><span>Percepciones</span><strong className="small">{dinero(n.totales.percepciones)}</strong></div>
         <div className="stat"><span>Deducciones</span><strong className="small">{dinero(n.totales.deducciones)}</strong></div>
-        <div className="stat brand"><span>Neto a pagar</span><strong className="small">{dinero(n.totales.neto)}</strong></div>
+        <div className="stat destacado"><span>Neto a pagar</span><strong className="small">{dinero(n.totales.neto)}</strong></div>
       </section>
 
       {operar && (
@@ -97,16 +115,16 @@ export default function NominaDetalle() {
             {editable && (
               <button className="btn" disabled={!!ocupado}
                 onClick={() => accion('sueldos', () => api.generarSueldos(id), (r) => `Sueldo base calculado para ${r.renglones} empleado(s), con faltas descontadas.`)}>
-                {ocupado === 'sueldos' ? 'Calculando…' : 'Generar sueldos base'}
+                <Calculator />{ocupado === 'sueldos' ? 'Calculando…' : 'Generar sueldos base'}
               </button>
             )}
-            <button className="btn primary ia" disabled={!!ocupado || !n.recibos.length} onClick={auditar}>
-              {ocupado === 'auditar' ? 'Auditando…' : '✦ Auditar con IA'}
+            <button className="btn ia" disabled={!!ocupado || !n.recibos.length} onClick={auditar}>
+              <Sparkles className={ocupado === 'auditar' ? 'spin' : ''} />{ocupado === 'auditar' ? 'Auditando…' : 'Auditar nómina'}
             </button>
             {SIGUIENTE[n.estatus].map(([estatus, label, estilo]) => (
               <button key={estatus} className={`btn ${estilo}`} disabled={!!ocupado || (estatus === 'PAGADA' && altas > 0)}
                 title={estatus === 'PAGADA' && altas ? 'Revisa las alertas ALTA primero' : ''}
-                onClick={() => accion(estatus, () => api.estatusNomina(id, estatus), () => `La nómina ahora está ${estatus}.`)}>
+                onClick={() => cambiarEstatus(estatus)}>
                 {label}
               </button>
             ))}
@@ -136,7 +154,7 @@ export default function NominaDetalle() {
             <tbody>
               {n.recibos.map((r) => (
                 <Fragment key={r.id_empleado}>
-                  <tr onClick={() => setAbierto(abierto === r.id_empleado ? null : r.id_empleado)}>
+                  <tr className="clic" onClick={() => setAbierto(abierto === r.id_empleado ? null : r.id_empleado)} aria-expanded={abierto === r.id_empleado}>
                     <td>
                       <strong>{r.nombre}</strong>
                       <small className="block">{r.numero_empleado} · {r.puesto}</small>
@@ -146,7 +164,7 @@ export default function NominaDetalle() {
                     <td className="num"><strong>{dinero(r.neto)}</strong></td>
                     <td>
                       {alertasDe(r.id_empleado).length > 0 && <Badge tono="danger">{alertasDe(r.id_empleado).length} alerta(s)</Badge>}
-                      <span className="chev">{abierto === r.id_empleado ? '▴' : '▾'}</span>
+                      <span className="chev" aria-hidden="true">{abierto === r.id_empleado ? <ChevronUp /> : <ChevronDown />}</span>
                     </td>
                   </tr>
                   {abierto === r.id_empleado && (
@@ -163,7 +181,7 @@ export default function NominaDetalle() {
                                 <td className="num">
                                   {editable && (
                                     <button className="btn small ghost-dark" onClick={() =>
-                                      accion('borrar', () => api.borrarLinea(id, c.id_detalle))}>Quitar</button>
+                                      accion('borrar', () => api.borrarLinea(id, c.id_detalle))}><Trash2 /> Quitar</button>
                                   )}
                                 </td>
                               </tr>
@@ -202,7 +220,7 @@ export default function NominaDetalle() {
             </label>
           </div>
           <div className="actions inline">
-            <button className="btn primary" disabled={!!ocupado}>Guardar renglón</button>
+            <button className="btn primary" disabled={!!ocupado}><Save /> Guardar renglón</button>
           </div>
         </form>
       )}

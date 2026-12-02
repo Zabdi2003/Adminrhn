@@ -1,3 +1,5 @@
+import { ArrowLeft } from 'lucide-react';
+import { Sparkles, Upload, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -152,7 +154,7 @@ export default function EmpleadoNuevo() {
 
   return (
     <>
-      <Link to="/empleados" className="back">← Empleados</Link>
+      <Link to="/empleados" className="back"><ArrowLeft aria-hidden="true" /> Empleados</Link>
       <header className="page-head">
         <div>
           <h1>Registrar empleado</h1>
@@ -164,12 +166,12 @@ export default function EmpleadoNuevo() {
 
       <section className="card doc-upload">
         <div>
-          <h2>✦ Llenar desde un documento</h2>
+          <h2><Sparkles /> Llenar desde un documento</h2>
           <p className="sub">Sube la CURP, la Constancia de Situación Fiscal, la constancia de NSS o un formato de alta (PDF o imagen).
             Los datos se prellenan y tú los revisas antes de guardar. El archivo no se guarda en el servidor.</p>
         </div>
         <label className={`btn ${leyendo ? '' : 'primary'} upload`}>
-          {leyendo ? 'Leyendo documento…' : 'Subir documento'}
+          {leyendo ? <><Loader2 className="spin" /> Leyendo documento…</> : <><Upload /> Subir documento</>}
           <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={leerDocumento} disabled={leyendo} hidden />
         </label>
         {lectura?.error && <div className="alert-box wide">{lectura.archivo}: {lectura.error}</div>}

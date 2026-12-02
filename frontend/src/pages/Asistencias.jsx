@@ -3,6 +3,8 @@ import { api } from '../services/api.js';
 import { useCarga } from '../hooks.js';
 import Badge from '../components/Badge.jsx';
 import SelectEmpresa from '../components/SelectEmpresa.jsx';
+import { useAviso } from '../components/UI.jsx';
+import { Save } from 'lucide-react';
 import { fecha, hoyISO, sumarDias, nombreCompleto } from '../utils.js';
 
 const ESTATUS = ['ASISTENCIA', 'RETARDO', 'FALTA', 'INCAPACIDAD', 'VACACIONES'];
@@ -19,6 +21,7 @@ export default function Asistencias() {
   const [r, setR] = useState(registroVacio);
   const [empleados, setEmpleados] = useState([]);
   const [aviso, setAviso] = useState(null);
+  const avisar = useAviso();
 
   useEffect(() => {
     if (!r.id_empresa) { setEmpleados([]); return; }
@@ -43,7 +46,7 @@ export default function Asistencias() {
     setAviso(null);
     try {
       const fila = await api.guardarAsistencia({ ...r, id_empleado: Number(r.id_empleado) });
-      setAviso({ tipo: 'ok', texto: fila.actualizado ? 'Se corrigió el registro existente de ese día.' : 'Asistencia registrada.' });
+      avisar(fila.actualizado ? 'Se corrigió el registro existente de ese día' : 'Asistencia registrada');
       lista.recargar();
       resumen.recargar();
     } catch (err) {
@@ -85,7 +88,7 @@ export default function Asistencias() {
           )}
         </div>
         {aviso && <div className={`${aviso.tipo === 'ok' ? 'ok-box' : 'alert-box'} top`}>{aviso.texto}</div>}
-        <div className="actions inline"><button className="btn primary">Guardar</button></div>
+        <div className="actions inline"><button className="btn primary"><Save /> Guardar asistencia</button></div>
       </form>
 
       <section className="card">

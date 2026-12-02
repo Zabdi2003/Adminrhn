@@ -31,11 +31,15 @@ export async function requireAuth(req, res, next) {
     const estado = await validar(payload.sid);
     if (!estado.ok) return rechazar(res, estado.motivo);
 
-   let empresas = null; // null = todas (SUPER_ADMIN)
+    let empresas = null; // null = todas (SUPER_ADMIN)
     if (payload.rol !== 'SUPER_ADMIN') {
-      const { rows } = await pool.query(
-        'SELECT id_empresa FROM usuarios WHERE id_usuario = $1', [payload.id_usuario]);
-      empresas = rows[0]?.id_empresa ? [rows[0].id_empresa] : [];
+      // Empresas asignadas (varias para un contador) más la empresa propia del usuario
+      const { rows } = await pool.query(`
+        SELECT id_empresa FROM usuarios_empresas WHERE id_usuario = $1
+        UNION
+        SELECT id_empresa FROM usuarios WHERE id_usuario = $1 AND id_empresa IS NOT NULL`,
+        [payload.id_usuario]);
+      empresas = rows.map((r) => r.id_empresa);
     }
     req.user = { ...payload, empresas };
     next();

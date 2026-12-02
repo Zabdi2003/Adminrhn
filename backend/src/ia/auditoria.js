@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js';
-import { iaDisponible, pedirJSON } from './cliente.js';
+import { getMongoDb } from '../config/mongo.js';
+import { iaDisponible, pedirJSON, estadoIA } from './cliente.js';
 
 const pesos = (n) => Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 
@@ -135,7 +136,8 @@ ${n.tipo_periodo.toLowerCase()} (${n.fecha_inicio} a ${n.fecha_fin}). Para cada 
 para el contador, una explicación de máximo 2 oraciones: qué riesgo implica (pago indebido, multa IMSS/SAT, demanda laboral)
 y qué acción concreta tomar antes de pagar. No inventes datos que no estén en la entrada.
 Responde SOLO con JSON: {"explicaciones": [{"indice": 0, "descripcion": "..."}]}`,
-    content: JSON.stringify(entrada),
+    texto: JSON.stringify(entrada),
+    maxTokens: 2500,
   });
   for (const e of respuesta.explicaciones ?? []) {
     if (hallazgos[e.indice] && e.descripcion) {
@@ -151,40 +153,43 @@ export async function auditarNomina(idNomina) {
 
   const hallazgos = await aplicarReglas(n);
 
+  // Las alertas viven en MongoDB (colección bitacora_auditoria)
+  const col = getMongoDb().collection('bitacora_auditoria');
+  const idN = Number(idNomina);
+
   // No volver a levantar alertas que el contador ya revisó
-  const { rows: revisadas } = await pool.query(
-    'SELECT tipo, id_empleado FROM alertas_ia WHERE id_nomina = $1 AND revisada', [idNomina]);
-  const yaRevisada = (h) => revisadas.some((r) => r.tipo === h.tipo && r.id_empleado === h.id_empleado);
+  const revisadas = await col.find({ id_nomina: idN, revisada: true }, { projection: { tipo: 1, id_empleado: 1 } }).toArray();
+  const yaRevisada = (h) => revisadas.some((r) => r.tipo === h.tipo && Number(r.id_empleado) === Number(h.id_empleado));
   const nuevos = hallazgos.filter((h) => !yaRevisada(h));
 
   let metodo = 'reglas';
-  let aviso = iaDisponible() ? null : 'IA no configurada: se usaron solo reglas. Agrega ANTHROPIC_API_KEY al .env para explicaciones con IA.';
+  let aviso = iaDisponible() ? null : 'IA no configurada: se usaron solo reglas. Agrega GEMINI_API_KEY al .env del servidor para explicaciones con IA.';
   if (nuevos.length && iaDisponible()) {
     try {
       await explicarConIA(n, nuevos);
-      metodo = 'reglas + IA';
+      metodo = `reglas + IA (${estadoIA().proveedor})`;
     } catch (e) {
-      console.error('Fallo la IA en la auditoría:', e.message);
-      aviso = 'La IA no respondió; se guardaron las explicaciones de las reglas.';
+      console.error('Falló la IA en la auditoría:', e.message);
+      aviso = `La IA no respondió (${e.message}); se guardaron las explicaciones de las reglas.`;
     }
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('DELETE FROM alertas_ia WHERE id_nomina = $1 AND NOT revisada', [idNomina]);
-    for (const h of nuevos) {
-      await client.query(`
-        INSERT INTO alertas_ia (id_empresa, id_nomina, id_empleado, tipo, severidad, descripcion, origen)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [n.id_empresa, idNomina, h.id_empleado, h.tipo, h.severidad, h.descripcion, h.origen ?? 'REGLA']);
-    }
-    await client.query('COMMIT');
-  } catch (e) {
-    await client.query('ROLLBACK');
-    throw e;
-  } finally {
-    client.release();
+  // Reemplaza las alertas pendientes anteriores de esta nómina por las nuevas
+  await col.deleteMany({ id_nomina: idN, revisada: { $ne: true } });
+  if (nuevos.length) {
+    const ahora = new Date();
+    await col.insertMany(nuevos.map((h) => ({
+      id_empresa: Number(n.id_empresa),
+      id_nomina: idN,
+      id_empleado: h.id_empleado ? Number(h.id_empleado) : null,
+      tipo: h.tipo,
+      severidad: h.severidad,
+      descripcion: h.descripcion,
+      datos: h.datos ?? {},
+      origen: h.origen ?? 'REGLA',
+      revisada: false,
+      fecha_creacion: ahora,
+    })));
   }
 
   const { rows: [conteo] } = await pool.query(
