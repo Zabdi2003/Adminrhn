@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { getMongoDb } from '../config/mongo.js';
 
 export async function listar({ id_empresa }, alcance) {
   const { rows } = await pool.query(`
@@ -6,7 +7,7 @@ export async function listar({ id_empresa }, alcance) {
            COUNT(DISTINCT d.id_empleado)::int AS empleados,
            COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'PERCEPCION'), 0) AS percepciones,
            COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'DEDUCCION'), 0)  AS deducciones,
-           (SELECT COUNT(*) FROM alertas_ia a WHERE a.id_nomina = n.id_nomina AND NOT a.revisada)::int AS alertas_pendientes
+           0::int AS alertas_pendientes
     FROM nominas_cabecera n
     JOIN empresas em ON em.id_empresa = n.id_empresa
     LEFT JOIN nominas_detalles d ON d.id_nomina = n.id_nomina
@@ -14,6 +15,18 @@ export async function listar({ id_empresa }, alcance) {
     WHERE ($1::int IS NULL OR n.id_empresa = $1) AND ($2::int[] IS NULL OR n.id_empresa = ANY($2))
     GROUP BY n.id_nomina, em.nombre_comercial
     ORDER BY n.fecha_inicio DESC, em.nombre_comercial`, [id_empresa || null, alcance]);
+
+  const dbMongo = getMongoDb();
+  if (dbMongo && rows.length > 0) {
+    const ids = rows.map((r) => r.id_nomina);
+    const docs = await dbMongo.collection('bitacora_auditoria')
+      .find({ id_nomina: { $in: ids }, revisada: { $ne: true } })
+      .toArray();
+    for (const r of rows) {
+      r.alertas_pendientes = docs.filter((doc) => doc.id_nomina === r.id_nomina).length;
+    }
+  }
+
   return rows.map((r) => ({ ...r, neto: r.percepciones - r.deducciones }));
 }
 
@@ -53,11 +66,10 @@ export async function detalle(id) {
   }
   const recibos = [...porEmpleado.values()].map((r) => ({ ...r, neto: r.percepciones - r.deducciones }));
 
-  const { rows: alertas } = await pool.query(`
-    SELECT a.*, e.nombres, e.primer_apellido FROM alertas_ia a
-    LEFT JOIN empleados e ON e.id_empleado = a.id_empleado
-    WHERE a.id_nomina = $1
-    ORDER BY a.revisada, CASE a.severidad WHEN 'ALTA' THEN 1 WHEN 'MEDIA' THEN 2 ELSE 3 END, a.id_alerta`, [id]);
+  const dbMongo = getMongoDb();
+  const alertas = dbMongo
+    ? await dbMongo.collection('bitacora_auditoria').find({ id_nomina: Number(id) }).toArray()
+    : [];
 
   const totales = recibos.reduce((t, r) => ({
     percepciones: t.percepciones + r.percepciones, deducciones: t.deducciones + r.deducciones, neto: t.neto + r.neto,
@@ -94,7 +106,11 @@ export async function generarSueldos(n) {
     SELECT $1, e.id_empleado, (SELECT id_concepto FROM conceptos_nomina WHERE codigo = 'P001'),
            ROUND(c.salario_diario * (($4::date - $3::date + 1) - COALESCE(f.faltas, 0)), 2)
     FROM empleados e
-    JOIN v_contrato_actual c ON c.id_empleado = e.id_empleado
+    JOIN LATERAL (
+      SELECT salario_diario FROM contratos
+      WHERE id_empleado = e.id_empleado
+      ORDER BY fecha_inicio DESC LIMIT 1
+    ) c ON TRUE
     LEFT JOIN LATERAL (SELECT COUNT(*) AS faltas FROM asistencias a
                        WHERE a.id_empleado = e.id_empleado AND a.estatus = 'FALTA'
                          AND a.fecha BETWEEN $3 AND $4) f ON TRUE
@@ -111,7 +127,11 @@ export async function cambiarEstatus(id, estatus) {
 }
 
 export async function alertasAltasPendientes(id) {
-  const { rows } = await pool.query(
-    "SELECT COUNT(*)::int AS n FROM alertas_ia WHERE id_nomina = $1 AND severidad = 'ALTA' AND NOT revisada", [id]);
-  return rows[0].n;
+  const dbMongo = getMongoDb();
+  if (!dbMongo) return 0;
+  return await dbMongo.collection('bitacora_auditoria').countDocuments({
+    id_nomina: Number(id),
+    severidad: 'ALTA',
+    revisada: { $ne: true },
+  });
 }

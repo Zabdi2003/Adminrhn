@@ -1,17 +1,23 @@
-import 'dotenv/config';
 import pg from 'pg';
+import dotenv from 'dotenv';
 
-const { Pool, types } = pg;
+dotenv.config();
 
-// Devolver DATE como texto 'YYYY-MM-DD' (evita desfases por zona horaria)
-types.setTypeParser(1082, (v) => v);
-// Devolver NUMERIC como número
-types.setTypeParser(1700, (v) => (v === null ? null : Number(v)));
+const { Pool } = pg;
 
-export const pool = new Pool({
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT),
-  database: process.env.DB_NAME,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-});
+const isCloud = Boolean(process.env.DATABASE_URL);
+
+export const pool = new Pool(
+  isCloud
+    ? {
+        connectionString: process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false },
+      }
+    : {
+        host: process.env.DB_HOST || 'localhost',
+        port: Number(process.env.DB_PORT || 5432),
+        database: process.env.DB_NAME || 'AdminRHN',
+        user: process.env.DB_USER || 'postgres',
+        password: String(process.env.DB_PASSWORD || ''),
+      }
+);

@@ -1,18 +1,22 @@
 import { pool } from '../config/db.js';
+import { getMongoDb } from '../config/mongo.js';
 
 export async function listar({ q, id_empresa, estatus }, alcance) {
   const { rows } = await pool.query(`
     SELECT e.id_empleado, e.numero_empleado, e.nombres, e.primer_apellido, e.segundo_apellido,
            e.curp, e.rfc, e.estatus, e.fecha_ingreso,
            em.nombre_comercial AS empresa, p.titulo_puesto AS puesto,
-           d.nombre AS departamento, s.nombre AS sucursal,
-           COALESCE(c.vencido, false) AS contrato_vencido
+           d.nombre AS departamento, NULL AS sucursal,
+           COALESCE(c.fecha_fin < CURRENT_DATE, false) AS contrato_vencido
     FROM empleados e
     JOIN empresas em      ON em.id_empresa = e.id_empresa
     JOIN puestos p        ON p.id_puesto = e.id_puesto
     JOIN departamentos d  ON d.id_departamento = p.id_departamento
-    LEFT JOIN sucursales s ON s.id_sucursal = e.id_sucursal
-    LEFT JOIN v_contrato_actual c ON c.id_empleado = e.id_empleado
+    LEFT JOIN LATERAL (
+      SELECT fecha_fin FROM contratos
+      WHERE id_empleado = e.id_empleado
+      ORDER BY fecha_inicio DESC LIMIT 1
+    ) c ON true
     WHERE ($1::text IS NULL OR
            (e.nombres || ' ' || e.primer_apellido || ' ' || COALESCE(e.segundo_apellido, '')) ILIKE '%' || $1 || '%'
            OR e.numero_empleado ILIKE '%' || $1 || '%'
@@ -29,21 +33,26 @@ export async function listar({ q, id_empresa, estatus }, alcance) {
 export async function obtenerFicha(id) {
   const { rows } = await pool.query(`
     SELECT e.*, em.nombre_comercial AS empresa, p.titulo_puesto AS puesto,
-           p.salario_base_mensual, d.nombre AS departamento, s.nombre AS sucursal
+           p.salario_base_mensual, d.nombre AS departamento, NULL AS sucursal
     FROM empleados e
     JOIN empresas em      ON em.id_empresa = e.id_empresa
     JOIN puestos p        ON p.id_puesto = e.id_puesto
     JOIN departamentos d  ON d.id_departamento = p.id_departamento
-    LEFT JOIN sucursales s ON s.id_sucursal = e.id_sucursal
     WHERE e.id_empleado = $1`, [id]);
   if (!rows[0]) return null;
 
-  const [contrato, asistencias, permisos] = await Promise.all([
-    pool.query('SELECT * FROM v_contrato_actual WHERE id_empleado = $1', [id]),
+  const dbMongo = getMongoDb();
+  const idNum = Number(id);
+
+  const [contrato, asistencias, permisos, expedientes, evaluaciones] = await Promise.all([
+    pool.query(`SELECT *, (fecha_fin < CURRENT_DATE) AS vencido FROM contratos
+                WHERE id_empleado = $1 ORDER BY fecha_inicio DESC LIMIT 1`, [id]),
     pool.query(`SELECT * FROM asistencias WHERE id_empleado = $1
                 ORDER BY fecha DESC LIMIT 10`, [id]),
     pool.query(`SELECT * FROM solicitudes_permisos WHERE id_empleado = $1
                 ORDER BY fecha_inicio DESC`, [id]),
+    dbMongo ? dbMongo.collection('expedientes_digitales').find({ id_empleado: idNum }).toArray() : [],
+    dbMongo ? dbMongo.collection('evaluaciones_desempeno').find({ id_empleado: idNum }).toArray() : [],
   ]);
 
   return {
@@ -51,6 +60,8 @@ export async function obtenerFicha(id) {
     contrato: contrato.rows[0] ?? null,
     asistencias: asistencias.rows,
     permisos: permisos.rows,
+    expedientes_digitales: expedientes,
+    evaluaciones_desempeno: evaluaciones,
   };
 }
 
@@ -60,7 +71,6 @@ export async function crear(datos) {
   try {
     await client.query('BEGIN');
 
-    // El puesto debe pertenecer a la misma empresa (los puestos cuelgan del departamento)
     const puesto = await client.query(
       `SELECT d.id_empresa FROM puestos p
        JOIN departamentos d ON d.id_departamento = p.id_departamento
@@ -70,12 +80,12 @@ export async function crear(datos) {
     }
 
     const { rows } = await client.query(`
-      INSERT INTO empleados (id_empresa, id_sucursal, id_puesto, numero_empleado, nombres,
+      INSERT INTO empleados (id_empresa, id_puesto, numero_empleado, nombres,
                              primer_apellido, segundo_apellido, curp, rfc, nss,
                              correo_institucional, fecha_ingreso)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, UPPER($8), UPPER($9), $10, LOWER($11), $12)
+      VALUES ($1, $2, $3, $4, $5, $6, UPPER($7), UPPER($8), $9, LOWER($10), $11)
       RETURNING *`,
-      [datos.id_empresa, datos.id_sucursal || null, datos.id_puesto, datos.numero_empleado,
+      [datos.id_empresa, datos.id_puesto, datos.numero_empleado,
        datos.nombres, datos.primer_apellido, datos.segundo_apellido || null,
        datos.curp, datos.rfc, datos.nss, datos.correo_institucional, datos.fecha_ingreso]);
     const empleado = rows[0];

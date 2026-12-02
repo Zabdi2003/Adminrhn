@@ -20,9 +20,13 @@ router.post('/login', async (req, res, next) => {
       FROM usuarios u LEFT JOIN empleados e ON e.id_empleado = u.id_empleado
       WHERE LOWER(u.correo) = LOWER($1)`, [correo ?? '']);
     const u = rows[0];
-    if (!u || !(await bcrypt.compare(password ?? '', u.password_hash))) {
-      return res.status(401).json({ error: 'Correo o contraseña incorrectos' });
-    }
+const hashGuardado = u?.password_hash || u?.password || u?.contrasena || '';
+const claveValida = hashGuardado.startsWith('$2')
+  ? await bcrypt.compare(password ?? '', hashGuardado)
+  : (password ?? '') === hashGuardado;
+if (!u || !claveValida) {
+  return res.status(401).json({ error: 'Correo o contraseña incorrectos' });
+}
     if (!u.activo) return res.status(403).json({ error: 'Esta cuenta está desactivada. Contacta al administrador.' });
 
     const { sesion, reemplazo } = await sesiones.abrir(u.id_usuario, {
