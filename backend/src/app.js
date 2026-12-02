@@ -16,10 +16,24 @@ import usuariosRoutes from './routes/usuarios.routes.js';
 const app = express();
 
 // Para registrar la IP real del usuario en sus sesiones
-app.set('trust proxy', 'loopback');
+app.set('trust proxy', 1);
 
-app.use(cors({ origin: 'http://localhost:5173' }));
-app.use(express.json());
+const allowedOrigins = [
+  'https://adminrhn.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000',
+];
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origen no permitido por CORS'));
+  },
+  credentials: true,
+}));
+
 
 // Rutas públicas
 app.use('/api/health', healthRoutes);
