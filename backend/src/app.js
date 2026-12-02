@@ -34,6 +34,7 @@ app.use(cors({
   credentials: true,
 }));
 
+app.use(express.json());
 
 // Rutas públicas
 app.use('/api/health', healthRoutes);
