@@ -1,5 +1,5 @@
-// Cliente de la API de Express (Vite redirige /api al puerto 3000)
 const CLAVE = 'nomina_sesion';
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`;
 
 export const sesion = {
   leer() {
@@ -16,7 +16,6 @@ export const sesion = {
 let alExpirar = () => {};
 export const onSesionExpirada = (fn) => { alExpirar = fn; };
 
-// Momento de la última petición al servidor: el servidor cuenta la inactividad desde ahí
 let ultimaActividad = Date.now();
 export const getUltimaActividad = () => ultimaActividad;
 
@@ -33,7 +32,7 @@ async function request(path, { body, method = 'GET', archivo } = {}) {
     payload = JSON.stringify(body);
   }
 
-  const res = await fetch(`/api${path}`, { method, headers, body: payload });
+  const res = await fetch(`${API_BASE}${path}`, { method, headers, body: payload });
   if (res.ok && token) ultimaActividad = Date.now();
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
