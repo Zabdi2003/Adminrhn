@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import Badge from '../components/Badge.jsx';
 import { Cargando, ErrorCarga, Girando } from '../components/UI.jsx';
 import { fecha } from '../utils.js';
+import { GraficaCosto, GraficaAsistencias, GraficaAlertas, colorEmpresa } from '../components/Graficas.jsx';
 
 const Metrica = ({ label, valor, tono, to }) => (
   <Link to={to} className={`metric ${valor > 0 && tono ? tono : ''}`}>
@@ -57,8 +58,10 @@ function TarjetaIA({ configurada }) {
 }
 
 export default function Panel() {
-  const { usuario } = useAuth();
+  const { usuario, empresas } = useAuth();
+  const [idEmpresa, setIdEmpresa] = useState('');
   const { datos, error, recargar } = useCarga(() => api.panel());
+  const graficas = useCarga(() => api.graficas({ id_empresa: idEmpresa }), [idEmpresa]);
 
   if (error) return <ErrorCarga error={error} reintentar={recargar} />;
   const total = (k) => datos?.empresas.reduce((t, e) => t + e[k], 0) ?? 0;
@@ -70,6 +73,15 @@ export default function Panel() {
           <h1>{usuario.id_empleado ? `Hola, ${usuario.nombre.split(' ')[0]}` : 'Panel del despacho'}</h1>
           <p className="sub">{datos ? `Resumen de ${datos.empresas.length} empresa${datos.empresas.length === 1 ? '' : 's'} cliente` : 'Cargando resumen…'}</p>
         </div>
+        {empresas?.length > 1 && (
+          <label className="panel-filtro">
+            <span className="sr-only">Empresa para las gráficas</span>
+            <select value={idEmpresa} onChange={(e) => setIdEmpresa(e.target.value)}>
+              <option value="">Todas las empresas</option>
+              {empresas.map((e) => <option key={e.id_empresa} value={e.id_empresa}>{e.nombre_comercial}</option>)}
+            </select>
+          </label>
+        )}
       </header>
 
       {!datos ? <section className="card"><Cargando filas={6} /></section> : (
@@ -81,6 +93,16 @@ export default function Panel() {
             <div className={`stat ${total('contratos_vencidos') ? 'alert' : ''}`}><span>Contratos vencidos</span><strong>{total('contratos_vencidos')}</strong></div>
           </section>
 
+          {graficas.error ? <ErrorCarga error={graficas.error} reintentar={graficas.recargar} /> : !graficas.datos ? (
+            <section className="card"><Cargando filas={5} /></section>
+          ) : (
+            <div className="graficas" style={{ opacity: graficas.cargando ? 0.6 : 1 }}>
+              <GraficaCosto filas={graficas.datos.costo} empresas={empresas} />
+              <GraficaAlertas filas={graficas.datos.alertas} tipos={graficas.datos.alertas_tipo} />
+              <div className="ancha"><GraficaAsistencias filas={graficas.datos.asistencias} /></div>
+            </div>
+          )}
+
           <TarjetaIA configurada={datos.ia_configurada} />
 
           <div className="empresa-grid">
@@ -88,7 +110,7 @@ export default function Panel() {
               <section key={e.id_empresa} className="card">
                 <div className="empresa-head">
                   <div>
-                    <h2>{e.nombre_comercial}</h2>
+                    <h2>{empresas?.length > 1 && <i style={{ background: colorEmpresa(e.id_empresa, empresas) }} aria-hidden="true" />}{e.nombre_comercial}</h2>
                     <small className="mono muted">{e.rfc}</small>
                   </div>
                   {e.ultima_nomina && <Badge>{e.ultima_nomina.estatus}</Badge>}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '../services/api.js';
 import Badge from './Badge.jsx';
 
-const TIPOS = {
+export const TIPOS = {
   CONTRATO_VENCIDO: 'Contrato vencido',
   BONO_CON_RETARDOS: 'Bono con retardos',
   MONTO_ATIPICO: 'Monto atípico',

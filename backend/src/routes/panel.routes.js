@@ -3,7 +3,7 @@ import { pool } from '../config/db.js';
 import { alcance, permitir, STAFF } from '../middlewares/auth.js';
 import { iaDisponible } from '../ia/cliente.js';
 import { h } from '../utils.js';
-import { pendientesPor } from '../services/alertas.service.js';
+import { pendientesPor, coleccion as alertasCol } from '../services/alertas.service.js';
 
 const router = Router();
 
@@ -29,6 +29,65 @@ const { rows } = await pool.query(`
   const alertas = await pendientesPor('id_empresa', rows.map((r) => r.id_empresa));
   for (const r of rows) r.alertas_pendientes = alertas.get(r.id_empresa) ?? 0;
   res.json({ empresas: rows, ia_configurada: iaDisponible() });
+}));
+
+// Series para las gráficas del panel. ?id_empresa= limita a una empresa del alcance
+router.get('/graficas', permitir(...STAFF), h(async (req, res) => {
+  let empresas = alcance(req);
+  const filtro = Number(req.query.id_empresa) || null;
+  if (filtro) {
+    if (empresas && !empresas.includes(filtro)) return res.status(403).json({ error: 'No tienes acceso a esa empresa' });
+    empresas = [filtro];
+  }
+
+  // Costo por periodo: las últimas 6 fechas de pago, desglosado por empresa
+  const costo = await pool.query(`
+    WITH periodos AS (
+      SELECT DISTINCT fecha_pago FROM nominas_cabecera
+      WHERE estatus <> 'CANCELADA' AND ($1::int[] IS NULL OR id_empresa = ANY($1))
+      ORDER BY fecha_pago DESC LIMIT 6)
+    SELECT n.fecha_pago, MIN(n.periodo_nombre) AS periodo, n.id_empresa, em.nombre_comercial AS empresa,
+      COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'PERCEPCION'), 0)::numeric AS percepciones,
+      COALESCE(SUM(d.monto) FILTER (WHERE c.tipo = 'DEDUCCION'), 0)::numeric AS deducciones,
+      COUNT(DISTINCT d.id_empleado)::int AS empleados
+    FROM nominas_cabecera n
+    JOIN periodos p ON p.fecha_pago = n.fecha_pago
+    JOIN empresas em ON em.id_empresa = n.id_empresa
+    LEFT JOIN nominas_detalles d ON d.id_nomina = n.id_nomina
+    LEFT JOIN conceptos_nomina c ON c.id_concepto = d.id_concepto
+    WHERE n.estatus <> 'CANCELADA' AND ($1::int[] IS NULL OR n.id_empresa = ANY($1))
+    GROUP BY n.fecha_pago, n.id_empresa, em.nombre_comercial
+    ORDER BY n.fecha_pago, em.nombre_comercial`, [empresas]);
+
+  // Asistencias: los 14 días que terminan en el último día con registros (hasta hoy)
+  const asis = await pool.query(`
+    WITH fin AS (
+      SELECT MAX(a.fecha) AS f FROM asistencias a JOIN empleados e ON e.id_empleado = a.id_empleado
+      WHERE a.fecha <= CURRENT_DATE AND ($1::int[] IS NULL OR e.id_empresa = ANY($1)))
+    SELECT a.fecha, a.estatus, COUNT(*)::int AS n
+    FROM asistencias a JOIN empleados e ON e.id_empleado = a.id_empleado, fin
+    WHERE a.fecha > fin.f - 14 AND a.fecha <= fin.f AND ($1::int[] IS NULL OR e.id_empresa = ANY($1))
+    GROUP BY a.fecha, a.estatus ORDER BY a.fecha`, [empresas]);
+
+  // Alertas de auditoría por severidad (MongoDB)
+  const match = empresas ? { id_empresa: { $in: empresas.map(Number) } } : {};
+  const grupos = await alertasCol().aggregate([
+    { $match: match },
+    { $group: { _id: { severidad: '$severidad', revisada: { $eq: ['$revisada', true] } }, n: { $sum: 1 } } },
+  ]).toArray();
+  const alertas = ['ALTA', 'MEDIA', 'BAJA'].map((severidad) => ({
+    severidad,
+    pendientes: grupos.find((g) => g._id.severidad === severidad && !g._id.revisada)?.n ?? 0,
+    revisadas: grupos.find((g) => g._id.severidad === severidad && g._id.revisada)?.n ?? 0,
+  }));
+
+  const tipos = await alertasCol().aggregate([
+    { $match: { ...match, revisada: { $ne: true } } },
+    { $group: { _id: '$tipo', n: { $sum: 1 } } },
+    { $sort: { n: -1 } }, { $limit: 5 },
+  ]).toArray();
+
+  res.json({ costo: costo.rows, asistencias: asis.rows, alertas, alertas_tipo: tipos.map((t) => ({ tipo: t._id, n: t.n })) });
 }));
 
 export default router;

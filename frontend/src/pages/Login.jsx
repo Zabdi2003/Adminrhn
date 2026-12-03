@@ -1,25 +1,34 @@
 import { useState } from 'react';
-import { LogIn, Sparkles, Info } from 'lucide-react';
+import { LogIn, Info } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CampoPassword } from '../components/CampoPassword.jsx';
 import { Girando } from '../components/UI.jsx';
 
-function ReciboAuditado() {
+// Una corrida de auditoría de ejemplo, línea por línea: la pieza memorable del inicio de sesión
+const LINEAS = [
+  <><span className="yo">contador@despacho</span> $ auditar nomina --periodo "1a quincena octubre"</>,
+  <>Revisando 8 recibos de Nexos Agro…</>,
+  <><span className="ok">✓</span> Sueldos contra contratos vigentes <span className="ok">8/8</span></>,
+  <><span className="ok">✓</span> Deducciones de ISR e IMSS dentro de rango</>,
+  <><span className="warn">!</span> Bono de puntualidad con 5 retardos en el periodo</>,
+  <><span className="mal">✗</span> Contrato vencido el 30/09 con pago en esta nómina</>,
+  <><span className="ia">IA</span>  El empleado 0142 cobra bono aunque llegó tarde 5 días;</>,
+  <>    revisa si aplica antes de pagar.</>,
+  <>Resultado: <span className="warn">2 alertas</span>, pago <span className="mal">bloqueado</span> hasta revisarlas.</>,
+];
+
+function TerminalAuditoria() {
   return (
-    <div className="recibo" aria-hidden="true">
-      <div className="recibo-cab">
-        <strong>Recibo de nómina</strong>
-        <span>1a quincena · octubre</span>
+    <div className="terminal" aria-hidden="true">
+      <div className="terminal-cab"><i /><i /><i /><span>auditoría de nómina</span></div>
+      <div className="terminal-cuerpo">
+        {LINEAS.map((l, i) => (
+          <div key={i} className="t-linea" style={{ animationDelay: `${0.35 + i * (i === 0 ? 0 : 0.38)}s` }}>{l}</div>
+        ))}
+        <div className="t-linea" style={{ animationDelay: `${0.35 + LINEAS.length * 0.38}s` }}>
+          <span className="yo">contador@despacho</span> $ <span className="t-cursor" />
+        </div>
       </div>
-      <div className="recibo-linea"><span>Sueldo base</span><span className="monto">$9,000.00</span></div>
-      <div className="recibo-linea marcada">
-        <span>Bono de puntualidad</span><span className="monto">$600.00</span>
-        <span className="recibo-nota"><Sparkles />5 retardos en el periodo</span>
-      </div>
-      <div className="recibo-linea"><span>Retención ISR</span><span className="monto">−$1,150.00</span></div>
-      <div className="recibo-linea"><span>Cuota IMSS</span><span className="monto">−$270.00</span></div>
-      <div className="recibo-total"><span>Neto a pagar</span><span className="monto">$8,180.00</span></div>
-      <span className="sello-revision">REVISAR</span>
     </div>
   );
 }
@@ -77,7 +86,7 @@ export default function Login() {
       <section className="login-arte">
         <h2>Cada nómina se revisa antes de pagarse.</h2>
         <p>Asistencias, permisos y recibos de todas tus empresas cliente en un solo lugar. Las reglas revisan cada recibo y la IA explica lo que no cuadra.</p>
-        <ReciboAuditado />
+        <TerminalAuditoria />
       </section>
     </div>
   );

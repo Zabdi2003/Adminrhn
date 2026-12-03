@@ -95,6 +95,7 @@ export const api = {
   historialSesiones: () => request('/admin/sesiones'),
   cerrarSesionDe: (idSesion) => request(`/admin/sesiones/${idSesion}`, { method: 'DELETE' }),
   panel: () => request('/panel'),
+  graficas: (filtros) => request(`/panel/graficas${qs(filtros)}`),
 
   empresas: () => request('/empresas'),
   crearEmpresa: (d) => post('/empresas', d),
