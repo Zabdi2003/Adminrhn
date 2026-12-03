@@ -1,3 +1,4 @@
+import { ES_ALERTA } from '../services/alertas.service.js';
 import { pool } from '../config/db.js';
 import { getMongoDb } from '../config/mongo.js';
 import { iaDisponible, pedirJSON, estadoIA } from './cliente.js';
@@ -158,7 +159,7 @@ export async function auditarNomina(idNomina) {
   const idN = Number(idNomina);
 
   // No volver a levantar alertas que el contador ya revisó
-  const revisadas = await col.find({ id_nomina: idN, revisada: true }, { projection: { tipo: 1, id_empleado: 1 } }).toArray();
+  const revisadas = await col.find({ ...ES_ALERTA, id_nomina: idN, revisada: true }, { projection: { tipo: 1, id_empleado: 1 } }).toArray();
   const yaRevisada = (h) => revisadas.some((r) => r.tipo === h.tipo && Number(r.id_empleado) === Number(h.id_empleado));
   const nuevos = hallazgos.filter((h) => !yaRevisada(h));
 
@@ -175,7 +176,7 @@ export async function auditarNomina(idNomina) {
   }
 
   // Reemplaza las alertas pendientes anteriores de esta nómina por las nuevas
-  await col.deleteMany({ id_nomina: idN, revisada: { $ne: true } });
+  await col.deleteMany({ ...ES_ALERTA, id_nomina: idN, revisada: { $ne: true } });
   if (nuevos.length) {
     const ahora = new Date();
     await col.insertMany(nuevos.map((h) => ({

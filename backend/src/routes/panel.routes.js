@@ -3,7 +3,7 @@ import { pool } from '../config/db.js';
 import { alcance, permitir, STAFF } from '../middlewares/auth.js';
 import { iaDisponible } from '../ia/cliente.js';
 import { h } from '../utils.js';
-import { pendientesPor, coleccion as alertasCol } from '../services/alertas.service.js';
+import { pendientesPor, coleccion as alertasCol, ES_ALERTA } from '../services/alertas.service.js';
 
 const router = Router();
 
@@ -70,7 +70,7 @@ router.get('/graficas', permitir(...STAFF), h(async (req, res) => {
     GROUP BY a.fecha, a.estatus ORDER BY a.fecha`, [empresas]);
 
   // Alertas de auditoría por severidad (MongoDB)
-  const match = empresas ? { id_empresa: { $in: empresas.map(Number) } } : {};
+  const match = empresas ? { ...ES_ALERTA, id_empresa: { $in: empresas.map(Number) } } : { ...ES_ALERTA };
   const grupos = await alertasCol().aggregate([
     { $match: match },
     { $group: { _id: { severidad: '$severidad', revisada: { $eq: ['$revisada', true] } }, n: { $sum: 1 } } },

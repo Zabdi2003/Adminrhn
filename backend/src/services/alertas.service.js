@@ -5,6 +5,10 @@ import { getMongoDb } from '../config/mongo.js';
 const ORDEN = { ALTA: 1, MEDIA: 2, BAJA: 3 };
 export const coleccion = () => getMongoDb().collection('bitacora_auditoria');
 
+// La colección también guarda otros registros de la bitácora; solo son alertas
+// los documentos con tipo y una severidad válida
+export const ES_ALERTA = { tipo: { $type: 'string' }, severidad: { $in: ['ALTA', 'MEDIA', 'BAJA'] } };
+
 // Agrega nombres de empresa, periodo y empleado (viven en PostgreSQL) y ordena por severidad
 export async function enriquecer(docs) {
   if (!docs.length) return [];
@@ -38,7 +42,7 @@ export async function enriquecer(docs) {
 }
 
 export async function listar({ revisada, id_empresa, id_nomina }, alcance) {
-  const filtro = {};
+  const filtro = { ...ES_ALERTA };
   if (revisada === 'true' || revisada === true) filtro.revisada = true;
   else if (revisada === 'false' || revisada === false) filtro.revisada = { $ne: true };
   if (id_nomina) filtro.id_nomina = Number(id_nomina);
@@ -49,7 +53,7 @@ export async function listar({ revisada, id_empresa, id_nomina }, alcance) {
 
 // Conteo de pendientes agrupado por un campo (id_empresa o id_nomina)
 export async function pendientesPor(campo, ids, { severidad } = {}) {
-  const filtro = { revisada: { $ne: true }, [campo]: { $in: ids.map(Number) } };
+  const filtro = { ...ES_ALERTA, revisada: { $ne: true }, [campo]: { $in: ids.map(Number) } };
   if (severidad) filtro.severidad = severidad;
   const grupos = await coleccion().aggregate([
     { $match: filtro },
@@ -60,8 +64,8 @@ export async function pendientesPor(campo, ids, { severidad } = {}) {
 
 export async function buscar(id) {
   const filtro = ObjectId.isValid(id) && String(id).length === 24
-    ? { _id: new ObjectId(id) }
-    : { id_alerta: Number.isNaN(Number(id)) ? id : Number(id) };
+    ? { ...ES_ALERTA, _id: new ObjectId(id) }
+    : { ...ES_ALERTA, id_alerta: Number.isNaN(Number(id)) ? id : Number(id) };
   return coleccion().findOne(filtro);
 }
 
